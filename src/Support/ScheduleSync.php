@@ -43,9 +43,11 @@ final class ScheduleSync
     {
         $tasks = [];
         $grace = (int) $this->config->get('watch.schedule.grace_minutes', 5);
+        $environment = (string) $this->config->get('app.env', 'production');
 
         foreach ($this->schedule->events() as $event) {
-            if (ScheduledTask::isInternal($event)) {
+            // A task limited to other environments never runs here, so it would only ever be missed.
+            if (ScheduledTask::isInternal($event) || ! $event->runsInEnvironment($environment)) {
                 continue;
             }
 

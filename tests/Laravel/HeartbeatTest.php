@@ -81,6 +81,14 @@ it('uses the grace set on the task, then the configured default', function () {
     expect(array_column(app(ScheduleSync::class)->tasks(), 'grace_minutes'))->toBe([2, 7]);
 });
 
+it('leaves out tasks limited to other environments', function () {
+    config(['app.env' => 'sandbox']);
+    app(Schedule::class)->command('list')->daily()->environments(['production', 'staging']);
+    app(Schedule::class)->command('about')->daily()->environments(['sandbox']);
+
+    expect(array_column(app(ScheduleSync::class)->tasks(), 'name'))->toBe(['php artisan inspire', 'php artisan about']);
+});
+
 it('stops grace from leaking between events', function () {
     ScheduledTask::setGrace($this->task, 9);
 
