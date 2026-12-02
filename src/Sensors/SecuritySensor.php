@@ -132,10 +132,11 @@ final class SecuritySensor
     /**
      * The login name from submitted credentials or form input: the first known
      * field, or else any field named like an email or username. Hashed, never sent.
+     * Also how CanaryLogins tells a canary account.
      *
      * @param  array<mixed>  $values
      */
-    private static function identifier(array $values): string
+    public static function identifier(array $values): string
     {
         foreach (self::IDENTIFIER_FIELDS as $field) {
             if (is_string($values[$field] ?? null) && $values[$field] !== '') {
@@ -155,7 +156,7 @@ final class SecuritySensor
     }
 
     /** The same name a login would have used, so "one account from many places" lines up with the logins. */
-    private static function userIdentifier(mixed $user): string
+    public static function userIdentifier(mixed $user): string
     {
         if (! is_object($user)) {
             return '';

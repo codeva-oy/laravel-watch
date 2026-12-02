@@ -81,6 +81,13 @@ return [
         'enabled' => env('WATCH_SECURITY_EVENTS', true),
     ],
 
+    // Fake admin accounts planted as canary tokens: the line `php artisan watch:canary`
+    // prints. A login as one, or a try, is sent to Watch at once, with the IP and user
+    // agent: nobody legitimate uses them, so that is the attacker (see CanaryLogins).
+    'canaries' => [
+        'logins' => $list('WATCH_CANARY_LOGINS', ''),
+    ],
+
     'ingest' => [
         'buffer_size' => (int) env('WATCH_INGEST_BUFFER', 500),
     ],
