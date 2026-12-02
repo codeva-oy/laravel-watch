@@ -225,6 +225,16 @@ WATCH_SAMPLE_VITALS=1.0   # optional: 0.25 measures a quarter of page views
 
 The directive renders nothing while the key or `WATCH_SERVER_URL` is missing, so it is safe in layouts that also run locally. The script sends the path without its query string, whether the screen is small, and the five numbers: no cookies and nothing about the visitor. The key is public by design; it can only add measurements. With a Content Security Policy, allow `script-src` and `connect-src` for the Watch server.
 
+## Security events
+
+Watch alerts when an app is under attack: a spike in failed logins or lockouts, many accounts tried from a few places (or one account from many), a flood of password reset requests, a surge of requests probing for SQL injection, path traversal, `${jndi:` and the like, and spikes of 403, 404 (no route), 419 and 429 answers. The client records these on its own, without any code in the app:
+
+- `Illuminate\Auth\Events\Failed`, `Lockout`, `PasswordReset` and `PasswordResetLinkSent`, and Fortify's `TwoFactorAuthenticationFailed` when Fortify is installed.
+- Every POST to the route named `password.email` (the starter kits' and Fortify's "email me a reset link"), whether or not a link was sent.
+- Requests whose path or query looks like an attack: only the kind (`sql_injection`, `path_traversal`, `xss`, `jndi`, `php_wrapper`, `code_injection`) is sent, never the URL.
+
+Each record carries the event, guard, route pattern, method, status and time, and two 16-character keyed hashes: one of the IP address, one of the lowercased login name. They are HMAC-SHA256 under a key derived from your `APP_KEY` and the UTC date, so the Watch server (which does not have `APP_KEY`) cannot reverse them, and the same address or account cannot be followed from one day to the next. No IP, email, username, user id or trace id is sent. These records are not sampled, and one request sends at most 20. Turn them off with `WATCH_SECURITY_EVENTS=false`.
+
 ## Sampling
 
 Requests, commands, jobs, scheduled tasks and exceptions each have a rate, 1.0 by default: `WATCH_SAMPLE_REQUESTS`, `_COMMANDS`, `_JOBS`, `_SCHEDULED_TASKS` and `_EXCEPTIONS`. Records carry the rate they were sampled at. An exception in an unsampled request still sends the exception and a minimal request record.
@@ -290,6 +300,7 @@ All settings are in `config/watch.php`, driven by env:
 | `WATCH_HEALTH_SECRET` | | Without it `/watch/health` is a 404 |
 | `WATCH_INVENTORY` | `true` | Send the inventory daily from the scheduler |
 | `WATCH_INVENTORY_SCHEDULE` | derived | Cron expression; by default a daily time derived from the app key |
+| `WATCH_SECURITY_EVENTS` | `true` | Failed logins, resets, probes and refusals for attack alerts; see Security events |
 
 ## License
 

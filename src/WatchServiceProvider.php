@@ -6,6 +6,7 @@ use Codeva\Watch\Contracts\Ingest as IngestContract;
 use Codeva\Watch\Facades\Watch;
 use Codeva\Watch\Factories\Logger;
 use Codeva\Watch\Hooks\ArtisanStartingListener;
+use Codeva\Watch\Hooks\AuthEventListener;
 use Codeva\Watch\Hooks\CacheEventListener;
 use Codeva\Watch\Hooks\CommandBootedHandler;
 use Codeva\Watch\Hooks\CommandStartingListener;
@@ -45,6 +46,7 @@ use Codeva\Watch\Records\OutgoingRequest;
 use Codeva\Watch\Records\Query;
 use Codeva\Watch\Records\QueuedJob;
 use Codeva\Watch\Records\Request;
+use Codeva\Watch\Sensors\SecuritySensor;
 use Codeva\Watch\State\CommandState;
 use Codeva\Watch\State\RequestState;
 use Codeva\Watch\Support\Inventory;
@@ -61,7 +63,11 @@ use Codeva\Watch\Transport\SampleRate;
 use Codeva\Watch\Transport\ServerClient;
 use Codeva\Watch\Transport\ShapingIngest;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Events\PasswordResetLinkSent;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Cache\Events\ForgettingKey;
@@ -167,6 +173,7 @@ final class WatchServiceProvider extends ServiceProvider
      *     },
      *     ingest?: array{ buffer_size?: int },
      *     inventory?: array{ enabled?: bool, schedule?: string|null },
+     *     security?: array{ enabled?: bool },
      *  }
      */
     private array $watchConfig;
@@ -371,6 +378,7 @@ final class WatchServiceProvider extends ServiceProvider
                     'ignore_queries' => (bool) ($this->watchConfig['ignore']['queries'] ?? false),
                     'ignore_logs' => (bool) ($this->watchConfig['ignore']['logs'] ?? false),
                 ],
+                'security' => (bool) ($this->watchConfig['security']['enabled'] ?? true),
             ],
         ));
     }
@@ -549,6 +557,19 @@ final class WatchServiceProvider extends ServiceProvider
          * @see Mail
          */
         $events->listen([MessageSending::class, MessageSent::class], (new MailListener($core))(...));
+
+        /**
+         * @see SecuritySensor
+         *
+         * Fortify's failed two-factor event by name: Fortify is not a dependency.
+         */
+        $events->listen(array_filter([
+            Failed::class,
+            Lockout::class,
+            PasswordReset::class,
+            PasswordResetLinkSent::class,
+            class_exists(SecuritySensor::TWO_FACTOR_FAILED) ? SecuritySensor::TWO_FACTOR_FAILED : null,
+        ]), (new AuthEventListener($core))(...));
 
         /**
          * @see OutgoingRequest

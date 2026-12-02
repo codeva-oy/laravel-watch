@@ -6,6 +6,7 @@ namespace Codeva\Watch\Transport;
 
 use Codeva\Watch\LazyValue;
 
+use function array_flip;
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
@@ -78,6 +79,12 @@ final class RecordShaper
         '/\d+(?:\.\d+)*/' => '{num}',
     ];
 
+    /**
+     * All a security record may carry. No trace, execution or user: nothing that ties
+     * a failed login or a probe to the rest of what that visitor did.
+     */
+    private const array SECURITY_FIELDS = ['timestamp', 'deploy', 'server', 'event', 'guard', 'route', 'method', 'status', 'pattern', 'ip_bucket', 'account_bucket'];
+
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
     public function __construct(
@@ -106,6 +113,10 @@ final class RecordShaper
 
         foreach (self::NEVER_SEND as $field) {
             unset($record[$field]);
+        }
+
+        if ($type === 'security') {
+            return $this->security($record);
         }
 
         $record['t'] = self::TYPES[$type] ?? $type;
@@ -155,6 +166,23 @@ final class RecordShaper
     private function request(array $record): array
     {
         return $this->withUrl($record);
+    }
+
+    /**
+     * Built from an allowlist, and never sampled: every one counts towards an alert.
+     *
+     * @param  array<mixed>  $record
+     * @return array<mixed>
+     */
+    private function security(array $record): array
+    {
+        return [
+            'v' => 1,
+            't' => 'security',
+            ...array_intersect_key($record, array_flip(self::SECURITY_FIELDS)),
+            'environment' => $this->environment,
+            'sample_rate' => 1.0,
+        ];
     }
 
     /**

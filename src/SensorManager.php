@@ -23,10 +23,12 @@ use Codeva\Watch\Sensors\QuerySensor;
 use Codeva\Watch\Sensors\QueuedJobSensor;
 use Codeva\Watch\Sensors\RequestSensor;
 use Codeva\Watch\Sensors\ScheduledTaskSensor;
+use Codeva\Watch\Sensors\SecuritySensor;
 use Codeva\Watch\Sensors\StageSensor;
 use Codeva\Watch\Sensors\UserSensor;
 use Codeva\Watch\State\CommandState;
 use Codeva\Watch\State\RequestState;
+use Codeva\Watch\Support\SecurityBuckets;
 use Codeva\Watch\Types\Str;
 use Illuminate\Cache\Events\CacheEvent;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -50,6 +52,8 @@ use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+
+use function is_string;
 
 /**
  * @internal
@@ -125,6 +129,11 @@ final class SensorManager
      * @var (callable(InputInterface, int): array{0: Command, 1: callable(): array<mixed>})|null
      */
     public $commandSensor;
+
+    public ?SecuritySensor $securitySensor = null;
+
+    /** Kept across executions: it holds the day's key, nothing about a request. */
+    private ?SecurityBuckets $securityBuckets = null;
 
     /**
      * @param  list<string>  $redactPayloadFields
@@ -358,6 +367,17 @@ final class SensorManager
         return $sensor();
     }
 
+    public function security(): SecuritySensor
+    {
+        $appKey = $this->config->get('app.key');
+
+        return $this->securitySensor ??= new SecuritySensor(
+            executionState: $this->executionState,
+            clock: $this->clock,
+            buckets: $this->securityBuckets ??= new SecurityBuckets(is_string($appKey) ? $appKey : ''),
+        );
+    }
+
     public function flush(): void
     {
         $this->cacheEventSensor = null;
@@ -374,5 +394,6 @@ final class SensorManager
         $this->scheduledTaskSensor = null;
         $this->requestSensor = null;
         $this->commandSensor = null;
+        $this->securitySensor = null;
     }
 }
