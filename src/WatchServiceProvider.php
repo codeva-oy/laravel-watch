@@ -8,6 +8,7 @@ use Codeva\Watch\Factories\Logger;
 use Codeva\Watch\Hooks\ArtisanStartingListener;
 use Codeva\Watch\Hooks\AuthEventListener;
 use Codeva\Watch\Hooks\CacheEventListener;
+use Codeva\Watch\Hooks\CanaryLoginListener;
 use Codeva\Watch\Hooks\CommandBootedHandler;
 use Codeva\Watch\Hooks\CommandStartingListener;
 use Codeva\Watch\Hooks\ContextDehydratingHandler;
@@ -49,6 +50,7 @@ use Codeva\Watch\Records\Request;
 use Codeva\Watch\Sensors\SecuritySensor;
 use Codeva\Watch\State\CommandState;
 use Codeva\Watch\State\RequestState;
+use Codeva\Watch\Support\CanaryLogins;
 use Codeva\Watch\Support\Inventory;
 use Codeva\Watch\Support\Platform;
 use Codeva\Watch\Support\ScheduledTask;
@@ -65,6 +67,7 @@ use Codeva\Watch\Transport\ShapingIngest;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\PasswordResetLinkSent;
@@ -174,6 +177,7 @@ final class WatchServiceProvider extends ServiceProvider
      *     ingest?: array{ buffer_size?: int },
      *     inventory?: array{ enabled?: bool, schedule?: string|null },
      *     security?: array{ enabled?: bool },
+     *     canaries?: array{ logins?: list<string> },
      *  }
      */
     private array $watchConfig;
@@ -472,6 +476,7 @@ final class WatchServiceProvider extends ServiceProvider
     {
         $this->commands([
             Console\AgentCommand::class,
+            Console\CanaryCommand::class,
             Console\InstallCommand::class,
             Console\InventoryCommand::class,
             Console\StatusCommand::class,
@@ -570,6 +575,19 @@ final class WatchServiceProvider extends ServiceProvider
             PasswordResetLinkSent::class,
             class_exists(SecuritySensor::TWO_FACTOR_FAILED) ? SecuritySensor::TWO_FACTOR_FAILED : null,
         ]), (new AuthEventListener($core))(...));
+
+        /**
+         * @see CanaryLogins
+         *
+         * Only with canary accounts configured; every failed login and login is checked.
+         */
+        $canaryLogins = array_values(array_filter((array) ($this->watchConfig['canaries']['logins'] ?? []), is_string(...)));
+
+        if ($canaryLogins !== []) {
+            $canaries = new CanaryLogins($canaryLogins, new ServerClient((string) ($this->watchConfig['server_url'] ?? ''), timeout: 2.0), (string) ($this->watchConfig['token'] ?? ''));
+
+            $events->listen([Failed::class, Login::class], (new CanaryLoginListener($core, $canaries))(...));
+        }
 
         /**
          * @see OutgoingRequest

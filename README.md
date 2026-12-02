@@ -237,6 +237,20 @@ Watch alerts when an app is under attack: a spike in failed logins or lockouts, 
 
 Each record carries the event, guard, route pattern, method, status and time, and two 16-character keyed hashes: one of the IP address, one of the lowercased login name. They are HMAC-SHA256 under a key derived from your `APP_KEY` and the UTC date, so the Watch server (which does not have `APP_KEY`) cannot reverse them, and the same address or account cannot be followed from one day to the next. No IP, email, username, user id or trace id is sent. These records are not sampled, and one request sends at most 20. Turn them off with `WATCH_SECURITY_EVENTS=false`.
 
+## Canary tokens
+
+Canary tokens are fake secrets that nothing legitimate ever uses: a backup API URL and token in the `.env`, a link in the docs or backups, a dormant admin account in the database. Create them on the project's Canary tokens page in Watch; the moment anyone uses one, Watch alerts that whatever it was planted in has been read.
+
+To print what to plant, get a one-time code on that page and run:
+
+```bash
+php artisan watch:canary ABC123-DEF456
+```
+
+It prints `.env` lines for tokens and links, a `User::forceCreate(...)` line for each fake admin, and a `WATCH_CANARY_LOGINS` line. It writes nothing. The project token alone cannot list the canaries: it sits in the same `.env` they are planted in, so the code (valid once, for 15 minutes) is what proves you are not whoever read that file.
+
+Tokens and links are caught by the Watch server itself. Fake logins need this package: with `WATCH_CANARY_LOGINS` set, a failed login or a login as one of those accounts (`Illuminate\Auth\Events\Failed` and `Login`) is sent to Watch at once, not in a batch, with the IP address, method, path and user agent of the request: nobody legitimate uses the account, so that is the attacker. The list holds a reference and a keyed hash of each account's email, so the `.env` does not name the accounts; the email is in the database anyway. At most one report per account and outcome a minute. Leave two-factor off on the fake accounts: with it on, Fortify does not fire `Login` for a correct password.
+
 ## Sampling
 
 Requests, commands, jobs, scheduled tasks and exceptions each have a rate, 1.0 by default: `WATCH_SAMPLE_REQUESTS`, `_COMMANDS`, `_JOBS`, `_SCHEDULED_TASKS` and `_EXCEPTIONS`. Records carry the rate they were sampled at. An exception in an unsampled request still sends the exception and a minimal request record.
@@ -275,6 +289,8 @@ Nothing identifying leaves the app by default. Every record passes through one g
 - Cache keys are hashed. Request URLs lose their query string, and outgoing requests send only host and a path with ids replaced.
 - Traces hold at most 50 frames, without arguments. Source lines are included only for your own code; turn that off with `WATCH_CAPTURE_SOURCE_CODE=false`.
 
+The one exception is a login as a canary account (see Canary tokens), which sends the request's IP address and user agent: only with `WATCH_CANARY_LOGINS` set, and only for those fake accounts.
+
 Exception and log **messages** are sent as written, capped at 4 KB, so do not put personal data in them.
 
 ## Configuration
@@ -303,6 +319,7 @@ All settings are in `config/watch.php`, driven by env:
 | `WATCH_INVENTORY` | `true` | Send the inventory daily from the scheduler |
 | `WATCH_INVENTORY_SCHEDULE` | derived | Cron expression; by default a daily time derived from the app key |
 | `WATCH_SECURITY_EVENTS` | `true` | Failed logins, resets, probes and refusals for attack alerts; see Security events |
+| `WATCH_CANARY_LOGINS` | | Fake admin accounts to report logins as; printed by `watch:canary`, see Canary tokens |
 
 ## License
 

@@ -26,6 +26,27 @@ if ($path === '/api/schedule-sync') {
     return;
 }
 
+if ($path === '/api/canaries') {
+    $code = json_decode($raw, true)['code'] ?? '';
+    http_response_code($code === 'GOOD-CODE' ? 200 : 422);
+    header('Content-Type: application/json');
+    echo json_encode($code === 'GOOD-CODE' ? [
+        'canaries' => [
+            ['kind' => 'web_token', 'name' => 'Backup API', 'note' => 'the production .env', 'env' => ['BACKUP_API_URL' => 'https://watch.test/c/abc', 'BACKUP_API_TOKEN' => 'tok123'], 'login' => null],
+            ['kind' => 'login', 'name' => 'Backup admin', 'note' => "the users table\nEVIL", 'env' => [], 'login' => ['email' => 'backup.admin@shop.test', 'password' => 'pw-123']],
+        ],
+        'logins' => 'abcdefghijklmnop.0123456789abcdef0123456789abcdef',
+    ] : ['message' => 'unknown code']);
+
+    return;
+}
+
+if ($path === '/api/canary-hits') {
+    http_response_code(202);
+
+    return;
+}
+
 if ($path === '/api/inventory') {
     http_response_code((int) $mode);
     header('Content-Type: application/json');
