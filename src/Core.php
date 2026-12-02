@@ -48,6 +48,7 @@ final class Core
      *         ignore_queries: bool,
      *         ignore_logs: bool,
      *     },
+     *     security: bool,
      * }  $config
      */
     public function __construct(
@@ -110,11 +111,16 @@ final class Core
                 $this->ingest->write($record);
             }
 
-            if ($this->sampling || $this->pendingExceptions !== []) {
+            foreach ($this->pendingSecurityEvents as $record) {
+                $this->ingest->write($record);
+            }
+
+            if ($this->sampling || $this->pendingExceptions !== [] || $this->pendingSecurityEvents !== []) {
                 $this->ingest->digest();
             }
 
             $this->pendingExceptions = [];
+            $this->pendingSecurityEvents = [];
         } catch (Throwable $e) {
             Watch::unrecoverableExceptionOccurred($e);
         }

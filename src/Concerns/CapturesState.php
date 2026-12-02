@@ -18,6 +18,7 @@ use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Scheduling\Event;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\Events\QueryExecuted;
@@ -46,6 +47,7 @@ use WeakMap;
 
 use function array_shift;
 use function array_unshift;
+use function count;
 use function debug_backtrace;
 use function hash;
 use function in_array;
@@ -65,6 +67,9 @@ use function trim;
  */
 trait CapturesState
 {
+    /** Security records one execution may send; see pendSecurityEvent(). */
+    private const int MAX_SECURITY_EVENTS = 20;
+
     private bool $sampling = true;
 
     private bool $paused = false;
@@ -76,6 +81,15 @@ trait CapturesState
      * @var list<array<mixed>>
      */
     private array $pendingExceptions = [];
+
+    /**
+     * Security records of this execution (SecuritySensor). They are sent when it
+     * finishes, sampled or not: an attack is no less real for being in the share
+     * of traffic that is not traced. At most MAX_SECURITY_EVENTS per execution.
+     *
+     * @var list<array<mixed>>
+     */
+    private array $pendingSecurityEvents = [];
 
     /**
      * @var list<array{class-string<Throwable>, callable(Throwable): (string|null)}>
@@ -375,6 +389,62 @@ trait CapturesState
         [, $resolver] = $this->sensor->exception($e, true);
 
         $this->ingest->writeNow($resolver());
+    }
+
+    /**
+     * @internal
+     */
+    public function authEvent(object $event): void
+    {
+        if (! $this->recordsSecurityEvents()) {
+            return;
+        }
+
+        $record = $this->sensor->security()->authEvent($event, $this->currentRequest());
+
+        if ($record !== null) {
+            $this->pendSecurityEvent($record);
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function securityRequest(Request $request, Response $response): void
+    {
+        if (! $this->recordsSecurityEvents()) {
+            return;
+        }
+
+        foreach ($this->sensor->security()->request($request, $response) as $record) {
+            $this->pendSecurityEvent($record);
+        }
+    }
+
+    private function recordsSecurityEvents(): bool
+    {
+        return $this->enabled() && $this->config['security'] && ! $this->paused;
+    }
+
+    /**
+     * One request can fail a login a few times over (a Livewire form, a retry loop),
+     * not hundreds: past the cap the rest of the execution's records are dropped.
+     *
+     * @param  array<mixed>  $record
+     */
+    private function pendSecurityEvent(array $record): void
+    {
+        if (count($this->pendingSecurityEvents) < self::MAX_SECURITY_EVENTS) {
+            $this->pendingSecurityEvents[] = $record;
+        }
+    }
+
+    /** The request being handled, also under Octane, where the container is the request's sandbox. */
+    private function currentRequest(): ?Request
+    {
+        $container = Container::getInstance();
+
+        return $container->bound('request') ? $container->make('request') : null;
     }
 
     /**
@@ -909,6 +979,7 @@ trait CapturesState
         $this->executionState->flush();
         $this->ingest->flush();
         $this->pendingExceptions = [];
+        $this->pendingSecurityEvents = [];
     }
 
     private function isVapor(): bool

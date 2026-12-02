@@ -74,6 +74,13 @@ return [
         'schedule' => env('WATCH_INVENTORY_SCHEDULE'),
     ],
 
+    // Failed logins, lockouts, password resets, failed two-factor codes, probe-like
+    // requests and 403/404/419/429 answers, for attack alerts. The IP and login name
+    // never leave the app: only keyed hashes that change daily (see SecurityBuckets).
+    'security' => [
+        'enabled' => env('WATCH_SECURITY_EVENTS', true),
+    ],
+
     'ingest' => [
         'buffer_size' => (int) env('WATCH_INGEST_BUFFER', 500),
     ],

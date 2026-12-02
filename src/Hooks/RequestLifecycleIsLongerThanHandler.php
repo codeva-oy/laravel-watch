@@ -44,6 +44,12 @@ final class RequestLifecycleIsLongerThanHandler
             $this->watch->report($e, handled: true);
         }
 
+        try {
+            $this->watch->securityRequest($request, $response);
+        } catch (Throwable $e) {
+            $this->watch->report($e, handled: true);
+        }
+
         $this->watch->finishExecution();
     }
 }
