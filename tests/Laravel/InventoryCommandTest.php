@@ -61,7 +61,9 @@ it('posts the inventory to the server with the project token', function () {
         ])
         ->and($body['php']['extensions'])->toContain('json')
         ->and($body['composer'])->toHaveCount(3)
-        ->and($body['npm'])->toHaveCount(8);
+        ->and($body['npm'])->toHaveCount(8)
+        ->and($body['security'])->toMatchArray(['version' => 1, 'production' => true])
+        ->and($body['security'])->toHaveKeys(['debug', 'app_key', 'session', 'tools', 'dashboards', 'password', 'tls', 'two_factor']);
 });
 
 it('says where the app runs and which deploy, so the server can fold Cloud hostnames together', function () {

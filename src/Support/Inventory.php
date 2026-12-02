@@ -53,12 +53,16 @@ use function usort;
 
 /**
  * What the app runs on and with: PHP, Laravel, the OS and every Composer and
- * npm package, so the server can show versions and match known vulnerabilities.
+ * npm package, so the server can show versions and match known vulnerabilities,
+ * and how its security settings stand (see SecurityPosture).
  * Read from files only; nothing here runs composer or npm.
  *
  * @phpstan-type ComposerPackage array{name: string, version: string, dev: bool}
  * @phpstan-type NpmPackage array{name: string, version: string, dev: bool, direct: bool}
  * @phpstan-type Os array{name: string|null, version: string|null, pretty: string|null}
+ *
+ * @phpstan-import-type Posture from SecurityPosture
+ *
  * @phpstan-type Payload array{
  *     agent_version: string,
  *     environment: string,
@@ -71,6 +75,7 @@ use function usort;
  *     kernel: string,
  *     composer: list<ComposerPackage>,
  *     npm: list<NpmPackage>,
+ *     security: Posture,
  * }
  *
  * @internal
@@ -125,6 +130,8 @@ final class Inventory
                 is_array($composerJson) && is_string($composerJson['name'] ?? null) ? $composerJson['name'] : '',
             ),
             'npm' => self::npmPackages(self::read($this->basePath.'/package-lock.json'), self::read($this->basePath.'/package.json')),
+            // Flags only, never values: what Watch turns into configuration checks.
+            'security' => (new SecurityPosture($this->app, $this->config))->collect(),
         ];
     }
 
