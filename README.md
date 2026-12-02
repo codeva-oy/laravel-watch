@@ -190,6 +190,8 @@ The client tells Watch what each app runs on: its PHP version and extensions, La
 
 Nothing is executed to build it: the files are only read, so there is no `composer` or `npm` run on the server. Without a `package-lock.json` no npm packages are sent. Package names and versions, the server name, the environment, the platform (`cloud` or `vapor`) and the deploy id are all that leave the app; no paths, lockfile hashes or other env values. On Laravel Cloud, where every deploy and container gets a new hostname, the server uses the platform to keep one row per environment.
 
+From v0.1.17 it also sends a `security` section that Watch turns into configuration checks: whether debug is on in production, whether `APP_KEY` is missing or a well-known value, the session cookie flags (`secure`, `http_only`, `same_site`, `encrypt`, lifetime), cookie encryption in the `web` group, Telescope, Debugbar, Clockwork, Ignition and log viewers installed and enabled, whether the Horizon, Telescope and Pulse gates exist and let a guest in, `Password::defaults()` with `uncompromised()`, CORS allowing any origin with credentials, trusting every proxy, TLS on remote database, Redis and mail connections, `APP_URL` on https and Fortify's two-factor feature. These are flags and short names only: the key, hosts and every other value stay in the app. A check that cannot tell, or fails, is sent as `null` (unknown) and never stops the inventory.
+
 Add it to your deploy script next to the schedule sync, after `composer install`, so a deploy that changes a package is reflected straight away:
 
 ```bash
